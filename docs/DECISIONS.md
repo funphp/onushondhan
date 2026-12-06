@@ -266,3 +266,9 @@ labelled ad units only (home page, published reports) — Auto ads stay off. Acc
 routes never send page views or show ads, so sources contacting investigators are not exposed to third parties.
 Page views carry the path only (no query strings). Ads are not endorsement and do not affect ranking. The
 first-party Analytics events (ViewBeacon) remain the source for in-product metrics. Details: `docs/ANALYTICS_ADS.md`.
+
+## ADR-029 — Tables, checklists and code in the report editor
+Status: Accepted (2026-12-06).
+
+**Decision:** The report editor adds tables (insert; add/delete rows and columns; delete table), checklists, inline code and code blocks. Report bodies stay stored as Markdown: tables are GFM tables (a header row, one line of inline text per cell, no merged cells or column widths), checklists are GFM task items. The public renderer already supported GFM, so no backend or rendering change was needed.
+**Why not a full HTML editor (colours, fonts, alignment, underline, merged cells):** storing HTML would need a server-side HTML sanitiser, a migration of every existing body, and a raw-HTML public renderer — a much larger XSS surface for user-authored content. Those options can be revisited if investigators need them.
