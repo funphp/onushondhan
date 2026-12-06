@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Markdown } from "@/components/ui/Markdown";
@@ -10,7 +11,7 @@ import type { PublicInvestigation } from "@/lib/types";
 import { EvidenceGallery } from "./EvidenceGallery";
 
 /** Renders an investigation from its published snapshot (or the owner's preview). */
-export function InvestigationArticle({ inv }: { inv: PublicInvestigation }) {
+export function InvestigationArticle({ inv, share }: { inv: PublicInvestigation; share?: ReactNode }) {
   const { t, f } = useI18n();
   const tombstone = inv.body === null && inv.notice && ["withdrawn", "restricted", "removed"].includes(inv.notice.type);
 
@@ -35,6 +36,7 @@ export function InvestigationArticle({ inv }: { inv: PublicInvestigation }) {
             {inv.period_start && <> · {t.investigation.period}: {f.date(inv.period_start)}{inv.period_end ? ` – ${f.date(inv.period_end)}` : ""}</>}
           </p>
         )}
+        {share}
       </header>
 
       {!tombstone && inv.cover_url && (

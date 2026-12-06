@@ -239,6 +239,9 @@ export const en = {
     interesting: "Interesting",
   },
   share: {
+    heading: "Share this report",
+    lead: "Help more people find this investigation.",
+    native: "Share",
     title: "Share",
     copy: "Copy link",
     copied: "Link copied",

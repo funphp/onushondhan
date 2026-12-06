@@ -30,6 +30,10 @@ export async function generateMetadata(props: PageProps<"/investigation/[id]/[[.
   if (slug?.[1] === "history") return { title: t.investigation.historyTitle(inv.title), robots: { index: false }, alternates: { canonical: `/investigation/${inv.id}/${inv.slug}` } };
   const path = `/investigation/${inv.id}/${inv.slug}`;
   const description = (inv.summary ?? inv.notice?.message ?? "").slice(0, 300);
+  // 1200×630 share card (the cover filled to the 1.91:1 frame social networks expect); the cover's
+  // version token busts social-network caches when the cover changes.
+  const coverVersion = inv.cover_url ? new URL(inv.cover_url, SITE_URL).searchParams.get("v") : null;
+  const shareImage = { url: `/og/investigation/${inv.id}${coverVersion ? `?v=${encodeURIComponent(coverVersion)}` : ""}`, width: 1200, height: 630, alt: inv.title, type: "image/png" };
   return {
     title: inv.title,
     description,
@@ -45,9 +49,9 @@ export async function generateMetadata(props: PageProps<"/investigation/[id]/[[.
       modifiedTime: inv.updated_at ?? undefined,
       section: inv.category?.name,
       tags: inv.tags.map((tag) => tag.name),
-      ...(inv.cover_url ? { images: [{ url: inv.cover_url, alt: inv.title }] } : {}),
+      images: [shareImage],
     },
-    twitter: { card: "summary_large_image", title: inv.title, description, ...(inv.cover_url ? { images: [inv.cover_url] } : {}) },
+    twitter: { card: "summary_large_image", title: inv.title, description, images: [shareImage] },
   };
 }
 
@@ -59,7 +63,9 @@ export default async function InvestigationPage(props: PageProps<"/investigation
   const isHistory = slug?.length === 2 && slug[1] === "history";
   if ((slug?.length ?? 0) > 1 && !isHistory) notFound();
   // Non-ASCII (Bangla) slugs may arrive percent-encoded; compare the decoded form.
-  if (inv.id !== id || decodeParam(slug?.[0] ?? "") !== inv.slug) permanentRedirect(`/investigation/${inv.id}/${inv.slug}${isHistory ? "/history" : ""}`);
+  if (inv.id !== id || decodeParam(slug?.[0] ?? "") !== inv.slug)
+    // The Location header must be ASCII, so the Bangla slug is percent-encoded.
+    permanentRedirect(`/investigation/${inv.id}/${encodeURIComponent(inv.slug)}${isHistory ? "/history" : ""}`);
   if (isHistory) return <VersionHistory inv={inv} />;
 
   const related = inv.body !== null ? await serverGet<{ data: Card[] }>(`/investigations/${inv.id}/related`, { revalidate: 300 }).catch(() => ({ data: [] as Card[] })) : { data: [] as Card[] };
@@ -105,7 +111,8 @@ export default async function InvestigationPage(props: PageProps<"/investigation
 
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-12">
-          <InvestigationArticle inv={inv} />
+          <InvestigationArticle inv={inv} share={readable && <ShareButtons id={inv.id} url={canonical} title={inv.title} variant="compact" className="border-y border-line py-3" />} />
+          {readable && <ShareButtons id={inv.id} url={canonical} title={inv.title} />}
           {inv.version > 1 && (
             <p className="text-sm text-muted">
               {t.investigation.updatedTimes(f.digits(inv.version - 1), inv.version - 1 === 1)}{inv.change_reason && <> {t.investigation.latestChange(inv.change_reason)}</>}{" "}
@@ -119,7 +126,6 @@ export default async function InvestigationPage(props: PageProps<"/investigation
         <aside className="space-y-6" aria-label={t.investigation.actions}>
           <InvestigatorCard inv={inv.investigator} />
           <EngagementBar investigation={inv} />
-          {readable && <ShareButtons id={inv.id} url={canonical} title={inv.title} />}
           {inv.status === "published" && (
             <div className="rounded-lg border border-line bg-surface p-4 text-sm">
               <h2 className="mb-1 font-semibold">{t.investigation.tipTitle}</h2>
