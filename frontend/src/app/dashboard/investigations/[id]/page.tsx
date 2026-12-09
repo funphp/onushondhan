@@ -138,6 +138,17 @@ export default function EditorPage() {
     return () => window.removeEventListener("beforeunload", h);
   }, []);
 
+  // Pictures for the report body: uploaded straight away, then placed in the text by the editor.
+  const uploadBodyImage = useCallback(async (file: File) => {
+    const fd = new FormData();
+    fd.append("image", file);
+    try {
+      return (await api<{ data: { url: string } }>(`/me/investigations/${id}/images`, { method: "POST", body: fd })).data.url;
+    } catch (e) {
+      throw new Error(errorMessage(e));
+    }
+  }, [id]);
+
   const update = (patch: Partial<Draft>) => {
     setDraft((d) => {
       const next = { ...(d as Draft), ...patch };
@@ -249,7 +260,7 @@ export default function EditorPage() {
             <CoverImageField investigation={inv} disabled={!editable} onChange={(r) => setInv(r)} />
             <TextInput label={t.editor.title} value={draft.title} onChange={(e) => update({ title: e.target.value })} maxLength={250} required error={fieldErr("title")} />
             <RichTextEditor key={`${editorKey}-${editable}`} label={t.editor.body} value={draft.body} onChange={(body) => update({ body })} disabled={!editable}
-              error={fieldErr("body")} hint={t.editor.bodyHint} placeholder={t.editor.bodyPlaceholder} />
+              error={fieldErr("body")} hint={t.editor.bodyHint} placeholder={t.editor.bodyPlaceholder} uploadImage={uploadBodyImage} />
             <section aria-labelledby="auto-summary" className="rounded-md border border-line bg-accent-soft/40 p-4">
               <h2 id="auto-summary" className="text-sm font-medium">{t.editor.summary}</h2>
               <p className="mt-1 text-sm leading-relaxed" aria-live="polite">{inv.summary || <span className="text-muted">{t.editor.summaryEmpty}</span>}</p>

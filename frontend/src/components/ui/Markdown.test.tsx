@@ -40,4 +40,14 @@ describe("Markdown YouTube videos", () => {
     // A link inside a sentence stays a normal link.
     expect(container.querySelectorAll("figure")).toHaveLength(1);
   });
+
+  it("shows pictures uploaded to our server, with their description as caption", () => {
+    const src = "/api/v1/investigations/INV-2026-SWWTW5BM/images/01kc0000000000000000000000";
+    const { container } = render(<Markdown>{`![গুদামে পড়ে থাকা যন্ত্র](${src})\n\n![x](/api/v1/investigations/INV-2026-SWWTW5BM/images/../../../me)`}</Markdown>);
+    const imgs = container.querySelectorAll("img");
+    expect(imgs).toHaveLength(1);
+    expect(imgs[0].getAttribute("src")).toBe(src);
+    expect(imgs[0].getAttribute("alt")).toBe("গুদামে পড়ে থাকা যন্ত্র");
+    expect(container.querySelector(".report-caption")?.textContent).toBe("গুদামে পড়ে থাকা যন্ত্র");
+  });
 });

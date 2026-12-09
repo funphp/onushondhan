@@ -13,11 +13,13 @@ use App\Http\Resources\InvestigationCardResource;
 use App\Http\Resources\PublicInvestigationResource;
 use App\Models\Bookmark;
 use App\Models\Investigation;
+use App\Models\InvestigationImage;
 use App\Models\Investigator;
 use App\Models\InvestigatorFollower;
 use App\Models\InvestigatorSupport;
 use App\Models\Reaction;
 use App\Models\Share;
+use App\Models\User;
 use App\Services\AnalyticsService;
 use App\Services\SearchService;
 use App\Support\CoverImageResponse;
@@ -25,6 +27,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -87,6 +90,47 @@ class InvestigationController extends Controller
         abort_unless(in_array($inv->status, [InvestigationStatus::Published, InvestigationStatus::Archived], true), 404);
 
         return CoverImageResponse::make($vault, $inv->published_cover_path, true);
+    }
+
+    /**
+     * A picture from a report body. Public once the report is published or archived; before that
+     * (and for withdrawn, restricted or removed reports) only the owner and staff may load it.
+     */
+    public function image(Request $request, string $id, string $image, FileVault $vault): StreamedResponse
+    {
+        [$inv, $picture] = $this->findImage($id, $image);
+        $public = in_array($inv->status, [InvestigationStatus::Published, InvestigationStatus::Archived], true)
+            && $inv->visibility !== InvestigationVisibility::Private
+            && $inv->current_version > 0
+            && $inv->investigator()->where('status', 'active')->exists();
+        if (! $public) {
+            $user = $request->user();
+            abort_unless($user instanceof User && $user->can('view', $inv), 404);
+        }
+
+        return CoverImageResponse::make($vault, $picture->path, $public, 'image');
+    }
+
+    /** The same picture for the admin panel (web session), for staff who may view the report. */
+    public function adminImage(Request $request, string $id, string $image, FileVault $vault): StreamedResponse
+    {
+        [$inv, $picture] = $this->findImage($id, $image);
+        $user = $request->user();
+        abort_unless($user instanceof User && $user->can('view', $inv), 404);
+
+        return CoverImageResponse::make($vault, $picture->path, false, 'image');
+    }
+
+    /** @return array{Investigation, InvestigationImage} */
+    private function findImage(string $id, string $image): array
+    {
+        abort_unless(Str::isUlid($image), 404);
+        $inv = Investigation::query()->where('public_id', strtoupper($id))->first();
+        abort_if($inv === null, 404);
+        $picture = InvestigationImage::query()->where('investigation_id', $inv->id)->where('public_id', strtolower($image))->first();
+        abort_if($picture === null, 404);
+
+        return [$inv, $picture];
     }
 
     /** Public, metadata-only version history (content of superseded versions is not public). */

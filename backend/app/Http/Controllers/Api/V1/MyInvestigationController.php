@@ -174,6 +174,16 @@ class MyInvestigationController extends Controller
         return new InvestigationOwnerResource($this->service->removeCover($investigation, $request->user())->load(self::WITH));
     }
 
+    /** Upload a picture for the report body; the editor inserts the returned URL into the Markdown. */
+    public function uploadImage(Request $request, Investigation $investigation): JsonResponse
+    {
+        $this->authorizeOwner($request->user(), $investigation, 'update');
+        $request->validate(['image' => ['required', 'file', 'max:8192']]);
+        $image = $this->service->addBodyImage($investigation, $request->file('image'), $request->user());
+
+        return response()->json(['data' => ['id' => $image->public_id, 'url' => $image->url(), 'width' => $image->width, 'height' => $image->height]], 201);
+    }
+
     /** The working-copy header image, for the owner's editor and preview only. */
     public function cover(Request $request, Investigation $investigation, FileVault $vault): StreamedResponse
     {

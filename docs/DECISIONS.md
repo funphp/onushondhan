@@ -272,3 +272,11 @@ Status: Accepted (2026-12-06).
 
 **Decision:** The report editor adds tables (insert; add/delete rows and columns; delete table), checklists, inline code and code blocks. Report bodies stay stored as Markdown: tables are GFM tables (a header row, one line of inline text per cell, no merged cells or column widths), checklists are GFM task items. The public renderer already supported GFM, so no backend or rendering change was needed.
 **Why not a full HTML editor (colours, fonts, alignment, underline, merged cells):** storing HTML would need a server-side HTML sanitiser, a migration of every existing body, and a raw-HTML public renderer — a much larger XSS surface for user-authored content. Those options can be revisited if investigators need them.
+
+## ADR-030 — Pictures inside report bodies
+Status: Accepted (2026-12-09).
+
+**Decision:** The editor's picture button (and paste or drag-and-drop) uploads to `POST /api/v1/me/investigations/{id}/images`. The upload is checked and re-encoded like a header image (JPEG/PNG/WebP/GIF up to 8 MB; EXIF/GPS stripped; at most 2560 px), stored in the private vault (`investigation_images`, ULID public id) and audited. The body stores `![description](/api/v1/investigations/{INV}/images/{ulid})`, and the description is shown as the caption.
+**Serving:** `GET /api/v1/investigations/{INV}/images/{ulid}` is public and cacheable only while the report is published or archived. Otherwise only the owner and staff can load it (policy `view`). The admin panel rewrites these URLs to `/admin/report-images/...`, which is authorised by the staff web session, so moderators see pictures in drafts awaiting review.
+**Rendering:** the public Markdown renderer and the editor show only images whose address matches that exact own-API pattern. Any other image address appears as a placeholder and is never fetched, so there are no third-party requests or tracking pixels.
+**Known limitation:** a picture removed from the text stays stored, because earlier published versions may still show it. Once its report is public it can be fetched by its unguessable URL.

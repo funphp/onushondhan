@@ -10,6 +10,7 @@ use App\Filament\Resources\Investigations\Pages\ListInvestigations;
 use App\Filament\Resources\Investigations\Pages\ViewInvestigation;
 use App\Filament\Support\ModerationActions;
 use App\Models\Investigation;
+use App\Models\InvestigationImage;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -123,12 +124,12 @@ class InvestigationResource extends Resource
                     TextEntry::make('review_change_reason')->label('What changed (updates)')->placeholder('—'),
                     TextEntry::make('title')->label('Title'),
                     TextEntry::make('summary')->label('Summary (generated)')->placeholder('—'),
-                    TextEntry::make('body')->label('Report (Markdown)')->markdown()->placeholder('—')->columnSpanFull(),
+                    TextEntry::make('body')->label('Report (Markdown)')->formatStateUsing(fn (?string $state) => InvestigationImage::forAdmin($state))->markdown()->placeholder('—')->columnSpanFull(),
                 ]),
             Section::make('Published content')->schema([
                 TextEntry::make('published_title')->label('Title')->placeholder('Not published'),
                 TextEntry::make('published_summary')->label('Summary')->placeholder('—'),
-                TextEntry::make('published_body')->label('Body (Markdown)')->markdown()->placeholder('—')->columnSpanFull(),
+                TextEntry::make('published_body')->label('Body (Markdown)')->formatStateUsing(fn (?string $state) => InvestigationImage::forAdmin($state))->markdown()->placeholder('—')->columnSpanFull(),
             ]),
             Section::make('Engagement (not a measure of accuracy)')->columns(6)->schema([
                 TextEntry::make('views_count')->label('Views'),

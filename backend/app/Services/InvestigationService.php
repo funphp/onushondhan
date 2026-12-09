@@ -10,6 +10,7 @@ use App\Enums\InvestigationVisibility;
 use App\Exceptions\ApiException;
 use App\Jobs\NotifyFollowersOfPublication;
 use App\Models\Investigation;
+use App\Models\InvestigationImage;
 use App\Models\InvestigationTag;
 use App\Models\InvestigationVersion;
 use App\Models\Investigator;
@@ -492,6 +493,48 @@ class InvestigationService
         }
 
         return $this->replaceCover($investigation, $key, $actor);
+    }
+
+    /**
+     * Store a picture for the report body. Checked and re-encoded like the header image (EXIF/GPS
+     * dropped, at most 2560 px); the editor then places its URL in the Markdown.
+     */
+    public function addBodyImage(Investigation $investigation, UploadedFile $file, User $actor): InvestigationImage
+    {
+        $this->assertEditable($investigation);
+        $inspected = $this->inspector->inspect($file, [
+            'image/jpeg' => ['jpg', 'jpeg'], 'image/png' => ['png'], 'image/webp' => ['webp'], 'image/gif' => ['gif'],
+        ], 8 * 1024 * 1024, 'image');
+        $clean = $this->sanitizer->sanitize($inspected->path, $inspected->mime);
+        if ($clean === null) {
+            throw new ApiException('The image could not be processed.', 'image_unprocessable', 422, ['image' => ['The image could not be processed.']]);
+        }
+        if ($clean['width'] < 32 || $clean['height'] < 32) {
+            @unlink($clean['path']);
+            throw new ApiException('The image is too small.', 'image_too_small', 422, ['image' => ['Use an image at least 32 × 32 pixels.']]);
+        }
+        try {
+            $size = (int) filesize($clean['path']);
+            $hash = (string) hash_file('sha256', $clean['path']);
+            $key = $this->vault->putFile($clean['path'], 'report-images');
+        } finally {
+            @unlink($clean['path']);
+        }
+
+        try {
+            return DB::transaction(function () use ($investigation, $actor, $clean, $key, $size, $hash): InvestigationImage {
+                $image = InvestigationImage::query()->create([
+                    'investigation_id' => $investigation->id, 'uploaded_by' => $actor->id, 'path' => $key,
+                    'mime' => $clean['mime'], 'width' => $clean['width'], 'height' => $clean['height'], 'size_bytes' => $size, 'sha256' => $hash,
+                ]);
+                $this->audit->log('investigation.image_uploaded', $investigation, null, ['image' => $image->public_id], $actor);
+
+                return $image->setRelation('investigation', $investigation);
+            });
+        } catch (\Throwable $e) {
+            $this->deleteCoverFile($key);
+            throw $e;
+        }
     }
 
     public function removeCover(Investigation $investigation, User $actor): Investigation

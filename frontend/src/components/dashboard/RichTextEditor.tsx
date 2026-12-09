@@ -5,24 +5,49 @@ import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/r
 import StarterKit from "@tiptap/starter-kit";
 import { Placeholder } from "@tiptap/extensions";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
-import { useId, type ReactNode } from "react";
+import { useCallback, useId, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/components/ui/cn";
 import { useI18n } from "@/i18n/client";
 import { safeHref } from "@/lib/format";
+import { REPORT_IMAGE_MAX_BYTES, REPORT_IMAGE_TYPES } from "@/lib/report-image";
 import { ReportTable } from "./editorTable";
+import { ReportImage, type ImageUploader } from "./ReportImageNode";
 import { YouTubeVideo } from "./YouTubeNode";
 
 /**
  * Word-processor style editor for the report body. Content is stored as Markdown (the same
  * format the public page renders without raw HTML), so only formatting that Markdown can
  * express is offered: headings, bold/italic/strike, inline code, lists, checklists, quotes,
- * code blocks, tables, links and dividers — plus YouTube
+ * code blocks, tables, links, dividers and pictures uploaded to our server — plus YouTube
  * videos, stored as a YouTube link on its own line (paste a YouTube link anywhere to embed it).
  */
-export function RichTextEditor({ label, value, onChange, hint, error, disabled, placeholder }: {
+export function RichTextEditor({ label, value, onChange, hint, error, disabled, placeholder, uploadImage }: {
   label: ReactNode; value: string; onChange: (markdown: string) => void; hint?: ReactNode; error?: string; disabled?: boolean; placeholder?: string;
+  /** Uploads a picture and resolves to its URL; without it the editor offers no pictures. */
+  uploadImage?: (file: File) => Promise<string>;
 }) {
   const id = useId();
+  const { t } = useI18n();
+  const [uploading, setUploading] = useState(0);
+  const [imageError, setImageError] = useState<string | null>(null);
+  // Checks type/size, tracks progress and reports errors; used by the button, paste and drop.
+  const tb = t.editor.toolbar;
+  const checkedUpload = useCallback<ImageUploader>(async (file) => {
+    setImageError(null);
+    if (!uploadImage) return null;
+    if (!REPORT_IMAGE_TYPES.includes(file.type)) return setImageError(tb.imageType), null;
+    if (file.size > REPORT_IMAGE_MAX_BYTES) return setImageError(tb.imageSize), null;
+    setUploading((n) => n + 1);
+    try {
+      return await uploadImage(file);
+    } catch (e) {
+      setImageError(e instanceof Error && e.message ? e.message : tb.imageFailed);
+      return null;
+    } finally {
+      setUploading((n) => n - 1);
+    }
+  }, [uploadImage, tb]);
+  const upload = uploadImage ? checkedUpload : null;
   const editor = useEditor({
     immediatelyRender: false,
     editable: !disabled,
@@ -35,6 +60,7 @@ export function RichTextEditor({ label, value, onChange, hint, error, disabled, 
       TaskList,
       TaskItem.configure({ nested: true }),
       ...ReportTable,
+      ...(upload ? [ReportImage.configure({ upload })] : []),
       Markdown,
       YouTubeVideo,
       Placeholder.configure({ placeholder: placeholder ?? "" }),
@@ -59,19 +85,31 @@ export function RichTextEditor({ label, value, onChange, hint, error, disabled, 
     <div className="flex flex-col gap-1">
       <span id={`${id}-label`} className="text-sm font-medium">{label}</span>
       <div className={cn("rounded-md border bg-surface focus-within:ring-2 focus-within:ring-accent/40", error ? "border-danger" : "border-line", disabled && "opacity-70")}>
-        {editor && !disabled && <Toolbar editor={editor} />}
+        {editor && !disabled && <Toolbar editor={editor} upload={upload} uploading={uploading > 0} />}
         <EditorContent editor={editor} />
         {!editor && <div className="min-h-[28rem]" aria-hidden />}
       </div>
+      {uploading > 0 && <p role="status" className="text-sm text-muted">{t.editor.toolbar.imageUploading}</p>}
+      {imageError && <p role="alert" className="text-sm text-danger">{imageError}</p>}
       {hint && <p id={`${id}-hint`} className="text-xs text-muted">{hint}</p>}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </div>
   );
 }
 
-function Toolbar({ editor }: { editor: Editor }) {
+function Toolbar({ editor, upload, uploading }: { editor: Editor; upload: ImageUploader | null; uploading: boolean }) {
   const { t } = useI18n();
   const tb = t.editor.toolbar;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const addImages = async (files: FileList | null) => {
+    for (const file of Array.from(files ?? [])) {
+      const src = await upload?.(file);
+      if (!src) continue;
+      const alt = window.prompt(tb.imageAltPrompt, "") ?? "";
+      editor.chain().focus().setImage({ src, alt: alt.trim() }).run();
+    }
+    if (fileInput.current) fileInput.current.value = "";
+  };
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -125,6 +163,7 @@ function Toolbar({ editor }: { editor: Editor }) {
     { label: tb.codeBlock, icon: <Icon d="M4 4h16v16H4zM9 9l-2.5 3L9 15M15 9l2.5 3L15 15" />, on: s.codeBlock, run: () => c().toggleCodeBlock().run() },
     { label: tb.divider, icon: <Icon d="M4 12h16" />, run: () => c().setHorizontalRule().run() },
     { label: tb.table, icon: <Icon d="M3 5h18v14H3zM3 10h18M3 15h18M9 5v14M15 5v14" />, on: s.table, run: () => c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), disabled: s.table },
+    ...(upload ? [{ label: uploading ? tb.imageUploading : tb.image, icon: <Icon d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1m4.5 6a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3M21 15l-5-5-9 9" />, run: () => fileInput.current?.click(), disabled: uploading }] : []),
     { label: tb.youtube, icon: <Icon d="M3 8.5a3 3 0 0 1 2.6-3C7.6 5.2 9.8 5 12 5s4.4.2 6.4.5A3 3 0 0 1 21 8.5v7a3 3 0 0 1-2.6 3c-2 .3-4.2.5-6.4.5s-4.4-.2-6.4-.5A3 3 0 0 1 3 15.5zM10 9.5v5l4.5-2.5z" />, run: addVideo },
     "sep",
     { label: tb.undo, icon: <Icon d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3" />, run: () => c().undo().run(), disabled: !s.canUndo },
@@ -145,6 +184,7 @@ function Toolbar({ editor }: { editor: Editor }) {
 
   return (
     <div className="sticky top-0 z-10 rounded-t-md border-b border-line bg-surface">
+      {upload && <input ref={fileInput} type="file" accept={REPORT_IMAGE_TYPES.join(",")} multiple className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void addImages(e.target.files)} />}
       <ButtonRow label={tb.label} buttons={buttons} />
       {s.table && <ButtonRow label={tb.tableTools} buttons={tableButtons} className="border-t border-line bg-accent-soft/40" />}
     </div>

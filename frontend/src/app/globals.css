@@ -156,6 +156,11 @@ body {
 .prose-report ul[data-type="taskList"] li > div > p { margin: 0; }
 .prose-report li.task-list-item input { margin-right: 0.5rem; }
 .prose-report pre code { background: none; padding: 0; }
+.prose-report .report-figure { display: block; margin: 1.5rem 0; }
+.prose-report .report-figure img, .tiptap img.report-image { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: 4px; }
+.prose-report .report-caption { display: block; margin-top: 0.5rem; font-family: var(--font-sans); font-size: 0.875rem; line-height: 1.5; color: var(--ink-muted); text-align: center; }
+.tiptap img.report-image { margin: 1.5rem auto; cursor: default; }
+.tiptap img.report-image.ProseMirror-selectednode { outline: 3px solid var(--accent); outline-offset: 2px; }
 .prose-report hr { border-color: var(--line); margin: 2rem 0; }
 
 /* Rich-text editor (TipTap) */

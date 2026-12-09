@@ -63,6 +63,7 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('investigations/{id}/related', [InvestigationController::class, 'related']);
     Route::get('investigations/{id}/versions', [InvestigationController::class, 'versions']);
     Route::get('investigations/{id}/cover', [InvestigationController::class, 'cover']);
+    Route::get('investigations/{id}/images/{image}', [InvestigationController::class, 'image']);
     Route::get('investigations/{id}/comments', [CommentController::class, 'index']);
     Route::post('investigations/{id}/view', [InvestigationController::class, 'recordView'])->middleware('throttle:analytics');
     Route::post('investigations/{id}/share', [InvestigationController::class, 'share'])->middleware('throttle:analytics');
@@ -172,6 +173,7 @@ Route::middleware('throttle:api')->group(function () {
             Route::get('investigations/{investigation}/cover', [MyInvestigationController::class, 'cover']);
             Route::post('investigations/{investigation}/cover', [MyInvestigationController::class, 'uploadCover'])->middleware('throttle:uploads');
             Route::delete('investigations/{investigation}/cover', [MyInvestigationController::class, 'removeCover']);
+            Route::post('investigations/{investigation}/images', [MyInvestigationController::class, 'uploadImage'])->middleware('throttle:uploads');
 
             Route::get('investigations/{investigation}/evidence', [EvidenceController::class, 'index']);
             Route::post('investigations/{investigation}/evidence', [EvidenceController::class, 'store'])->middleware('throttle:uploads');

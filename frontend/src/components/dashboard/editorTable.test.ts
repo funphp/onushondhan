@@ -46,3 +46,30 @@ describe("tables and checklists in the report editor", () => {
     expect(e.getMarkdown()).toMatch(/- \[ \] open\n- \[x\] done/);
   });
 });
+
+describe("pictures in the report editor", () => {
+  const src = "/api/v1/investigations/INV-2026-SWWTW5BM/images/01kc0000000000000000000000";
+  const withImages = async (content: string) => {
+    const { ReportImage } = await import("./ReportImageNode");
+    return (editor = new Editor({ extensions: [StarterKit, ReportImage, Markdown], content, contentType: "markdown" }));
+  };
+
+  it("keeps our own pictures as Markdown images", async () => {
+    const e = await withImages(`Before\n\n![গুদামে পড়ে থাকা যন্ত্র](${src})\n\nAfter`);
+    expect(JSON.stringify(e.getJSON())).toContain('"type":"image"');
+    expect(e.getMarkdown()).toContain(`![গুদামে পড়ে থাকা যন্ত্র](${src})`);
+  });
+
+  it("inserts an uploaded picture with setImage", async () => {
+    const e = await withImages("Text");
+    e.commands.focus("end");
+    e.commands.setImage({ src, alt: "ছবি" });
+    expect(e.getMarkdown()).toContain(`![ছবি](${src})`);
+  });
+
+  it("does not accept pictures pasted as HTML from other sites", async () => {
+    const e = await withImages("");
+    e.commands.setContent('<p>x</p><img src="https://evil.example/pixel.gif">');
+    expect(e.getMarkdown()).not.toContain("evil.example");
+  });
+});
